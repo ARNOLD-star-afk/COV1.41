@@ -2,74 +2,210 @@
 {% load static %}
 {% block title %}My Boards{% endblock %}
 
+{# ==== СТИЛИ В HEAD ==== #}
+{% block extra_head %}
+<style>
+/* Toolbar */
+.boards-toolbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:16px 0 18px}
+.create-form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.search-wrap{margin-left:auto;min-width:280px;flex:1;max-width:460px}
+.file-hidden{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.file-name{margin-left:6px;opacity:.75}
+
+/* Grid */
+.grid-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+
+/* Card — стекло + hover */
+.board-card{
+  position:relative;border:1px solid rgba(255,255,255,.10);
+  background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.02));
+  backdrop-filter:saturate(120%) blur(4px);
+  border-radius:18px; overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);
+  transition:transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.board-card:hover{
+  transform:translateY(-4px);
+  box-shadow:0 18px 40px rgba(0,0,0,.6);
+  border-color:rgba(255,255,255,.16);
+}
+
+/* Thumb */
+.board-card .thumb{position:relative;display:block;height:180px;background:rgba(255,255,255,.03)}
+.board-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.25) 100%);pointer-events:none}
+
+/* Placeholder */
+.thumb-empty{height:100%;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:rgba(255,255,255,.65)}
+.thumb-empty svg{opacity:.7}
+.thumb-empty span{border-bottom:1px dashed rgba(255,255,255,.28)}
+
+/* Badge tasks */
+.badge-tasks{
+  position:absolute;left:12px;bottom:12px;padding:6px 10px;border-radius:999px;
+  background:rgba(18,20,28,.75);border:1px solid rgba(255,255,255,.14);color:#fff;
+  font-size:12px;backdrop-filter:blur(2px)
+}
+
+/* Meta */
+.board-card .meta{padding:12px 14px 14px}
+.title-row{display:flex;align-items:center;gap:8px}
+.title{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 40px)}
+.sub{margin-top:4px}
+
+/* Menu + buttons */
+.icon-btn{width:34px;height:34px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:inherit;cursor:pointer;display:grid;place-items:center;transition:background .2s,border-color .2s,transform .2s}
+.icon-btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24);transform:translateY(-1px)}
+.menu{position:absolute;right:12px;top:12px;z-index:15;width:240px;padding:10px;border-radius:14px;background:rgba(18,20,28,.96);border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.menu-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.menu-row:last-child{margin-bottom:0}
+.input.xs{padding:9px 10px;border-radius:10px}
+.btn.xs{padding:8px 10px;border-radius:10px}
+.btn.danger{border-color:rgba(232,92,92,.55)}
+.btn.w-100{width:100%}
+
+/* Focus ring */
+.board-card:focus-within,.icon-btn:focus-visible,.input:focus-visible,.btn:focus-visible{
+  outline:2px solid rgba(120,162,255,.85);outline-offset:2px;border-color:rgba(120,162,255,.45)!important
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <section class="container">
   <h1 class="page-title">My Boards</h1>
 
-  <!-- Create Board Form (title + image) -->
-  <form method="post" action="{% url 'boards_list' %}" enctype="multipart/form-data"
-        style="display:flex;gap:10px;align-items:center;margin:10px 0 20px;">
+  <!-- Top bar: create + search -->
+  <div class="boards-toolbar pretty">
+  <form method="post" action="{% url 'boards_list' %}" enctype="multipart/form-data" class="create-form">
     {% csrf_token %}
-    <input type="text" name="title" placeholder="New board title…" maxlength="120" required
-           style="flex:1; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.04); color:inherit;">
-    <input type="file" name="image" accept="image/*"
-           style="padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.04); color:inherit;">
-    <button type="submit" class="btn" style="padding:10px 16px; border-radius:10px;">+ Create</button>
+
+    <!-- title -->
+    <label class="pill input-pill">
+      <input class="input naked" type="text" name="title" placeholder="New board title..." maxlength="120" required>
+    </label>
+
+    <!-- file -->
+    <input id="board-image" type="file" name="image" accept="image/*" class="file-hidden">
+    <label for="board-image" class="btn pill ghost" id="file-label">
+      <span class="icon">📷</span> Upload image
+    </label>
+    <span class="file-name muted" id="file-name">No file</span>
+
+    <!-- create -->
+    <button class="btn pill primary" type="submit">
+      <span class="icon">➕</span> Create
+    </button>
   </form>
 
-  {% if boards %}
-    <div class="board-grid">
-      {% for b in boards %}
-        <div class="board-card">
-          <a class="card-click" href="{% url 'board_detail' b.id %}" title="Open board">
-            <div class="thumb">
-              {% if b.image %}
-                <img src="{{ b.image.url }}" alt="{{ b.title }}">
-              {% else %}
-                <div class="thumb-empty">No image</div>
-              {% endif %}
-            </div>
-            <div class="meta">
-              <div class="title">{{ b.title }}</div>
-              <div class="muted small">{{ b.tasks.count }} tasks</div>
-            </div>
-          </a>
+  <!-- search -->
+  <label class="pill input-pill search-pill">
+    <span class="icon">🔎</span>
+    <input id="board-search" type="search" placeholder="Search boards..." class="input naked">
+  </label>
+</div>
 
-          <div class="actions">
-            <!-- rename -->
-            <form method="post" action="{% url 'rename_board' b.id %}" class="inline">
-              {% csrf_token %}
-              <input type="text" name="title" value="{{ b.title }}" maxlength="120" class="rename-input" />
-              <button class="btn xs">Rename</button>
-            </form>
-            <!-- delete -->
-            <form method="post" action="{% url 'delete_board' b.id %}" class="inline"
-                  onsubmit="return confirm('Delete this board and all its tasks?');">
-              {% csrf_token %}
-              <button class="btn xs danger">Delete</button>
-            </form>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
+
+  <!-- Grid -->
+  <div class="grid-boards" id="boards-grid">
+    {% for b in boards %}
+      <article class="board-card" data-title="{{ b.title|lower }}">
+        <a class="thumb" href="{% url 'board_detail' b.id %}" aria-label="Open board {{ b.title }}">
+  {% if b.image %}
+    <img src="{{ b.image.url }}" alt="">
+    <div class="thumb-overlay"></div>
   {% else %}
-    <p class="muted">No boards yet. Use the form above to create one.</p>
-  {% endif %}
-</section>
+    <div class="thumb-empty" aria-hidden="true" spellcheck="false">
+  ...
+  <span>No image</span>
+</div>
 
-<style>
-.board-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
-.board-card{border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.03)}
-.board-card .card-click{display:block; text-decoration:none; color:inherit}
-.board-card .thumb{height:140px; background:rgba(255,255,255,.03); display:flex; align-items:center; justify-content:center}
-.board-card .thumb img{width:100%; height:100%; object-fit:cover}
-.thumb-empty{opacity:.7; font-size:14px}
-.board-card .meta{padding:12px 14px}
-.board-card .title{font-weight:700}
-.actions{display:flex; gap:8px; padding:12px; border-top:1px solid rgba(255,255,255,.06)}
-.inline{display:flex; gap:6px; align-items:center; margin:0}
-.rename-input{max-width:140px; padding:6px 8px; border-radius:8px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.05); color:inherit}
-.btn.xs{padding:6px 10px; border-radius:8px}
-.btn.danger{border-color:rgba(220,80,80,.5)}
-</style>
+  {% endif %}
+
+  <!-- 👇 новый бейдж даты (показывается по наведению) -->
+  <span class="badge-date" title="created {{ b.created_at|date:'Y-m-d H:i' }}">
+    {{ b.created_at|date:"Y-m-d" }}
+  </span>
+
+  <!-- уже существующий бейдж задач -->
+  <span class="badge-tasks">{{ b.tasks.count }} tasks</span>
+</a>
+
+
+        <div class="meta">
+          <div class="title-row">
+            <div class="title" title="{{ b.title }}">{{ b.title }}</div>
+            <button class="icon-btn menu-toggle" aria-label="Open menu" data-menu>
+              <span>⋮</span>
+            </button>
+          <div class="sub muted">
+
+</div>
+
+
+        <!-- menu -->
+        <div class="menu" role="menu" hidden>
+          <form method="post" action="{% url 'rename_board' b.id %}" class="menu-row rename-row">
+            {% csrf_token %}
+            <input class="input xs" type="text" name="title" value="{{ b.title }}" maxlength="120" required>
+            <button class="btn xs">Save</button>
+          </form>
+
+          <form method="post" action="{% url 'delete_board' b.id %}" class="menu-row">
+            {% csrf_token %}
+            <button class="btn xs danger w-100" data-confirm="Delete this board?">Delete</button>
+          </form>
+
+
+        </div>
+      </article>
+    {% empty %}
+      <p class="muted">No boards yet. Create your first board above.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+
+{# ==== СКРИПТЫ ВНИЗУ ==== #}
+{% block extra_scripts %}
+<script>
+/* pretty file label */
+(function(){
+  const input = document.getElementById('board-image');
+  const nameEl = document.getElementById('file-name');
+  if(!input || !nameEl) return;
+  input.addEventListener('change', ()=>{ nameEl.textContent = input.files?.[0]?.name || 'No file'; });
+})();
+
+/* search filter */
+(function(){
+  const q = document.getElementById('board-search');
+  const grid = document.getElementById('boards-grid');
+  if(!q || !grid) return;
+  q.addEventListener('input', ()=>{
+    const v = q.value.trim().toLowerCase();
+    [...grid.children].forEach(card=>{
+      const hit = (card.getAttribute('data-title')||'').includes(v);
+      card.style.display = hit ? '' : 'none';
+    });
+  });
+})();
+
+/* per-card menu toggle, click-away close, esc close */
+(function(){
+  function closeAll(){ document.querySelectorAll('.board-card .menu:not([hidden])').forEach(m=>m.hidden = true); }
+  document.addEventListener('click', (e)=>{
+    const toggle = e.target.closest('[data-menu]');
+    const card = e.target.closest('.board-card');
+    const openMenu = card?.querySelector('.menu');
+    if(toggle && openMenu){
+      document.querySelectorAll('.board-card .menu').forEach(m=>{ if(m!==openMenu) m.hidden = true; });
+      openMenu.hidden = !openMenu.hidden;
+      return;
+    }
+    if(!e.target.closest('.menu')) closeAll();
+  });
+  document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape') closeAll(); });
+})();
+</script>
 {% endblock %}
